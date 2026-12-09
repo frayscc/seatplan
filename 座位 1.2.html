@@ -88,12 +88,12 @@
         .skip-link { position: fixed; z-index: 1002; top: 8px; left: 8px; padding: 8px 12px; background: var(--surface-3); transform: translateY(-150%); }
         .skip-link:focus { transform: none; }
 
-        button, .board-options > summary {
+        button {
             min-height: 40px; padding: 8px 14px; border: 1px solid var(--line-strong);
             border-radius: var(--radius); background: var(--surface-1); color: var(--ink);
             font: 500 14px/1.2 var(--font); transition: background-color 140ms ease, border-color 140ms ease;
         }
-        button:hover:not(:disabled), .board-options > summary:hover { background: var(--surface-3); border-color: var(--line-control); }
+        button:hover:not(:disabled) { background: var(--surface-3); border-color: var(--line-control); }
         button.primary, .tour-actions #tourNext { background: var(--primary); color: var(--on-primary); border-color: transparent; }
         button.primary:hover:not(:disabled), .tour-actions #tourNext:hover { background: var(--primary-hover); color: var(--canvas); }
         button.primary:active { background: var(--primary-focus); color: var(--on-primary); }
@@ -177,10 +177,20 @@
         .seat-summary { margin-top: var(--s1); }
         .board-toolbar {
             display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); padding: var(--s3) var(--s6);
-            align-items: start; border-block: 1px solid var(--line); background: var(--surface-2);
+            align-items: center; border-block: 1px solid var(--line); background: var(--surface-2);
         }
-        .seat-config { margin-top: var(--s2); }
-        .board-caption { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; padding: var(--s2) var(--s6); }
+        .board-toolbar > div { min-width: 0; }
+        .board-toolbar label { display: inline-flex; align-items: center; gap: var(--s1); white-space: nowrap; }
+        .board-toolbar input[type=number] { width: 46px; }
+        .board-toolbar button { padding-inline: var(--s2); white-space: nowrap; }
+        .board-caption {
+            display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+            gap: var(--s2); padding: var(--s2) var(--s6);
+        }
+        #seatInteraction { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .selection-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+        /* Hidden actions retain their space so selection never shifts the grid. */
+        .selection-actions .is-unavailable { visibility: hidden; }
         .board-caption button { font-size: 12px; }
         .board-grid { overflow: auto; padding: var(--s3) var(--s4) var(--s4); background: var(--surface-2); border-block: 1px solid var(--line); }
         #seatTable { margin: 0 auto; border-collapse: separate; border-spacing: 6px; }
@@ -258,11 +268,12 @@
             .app-header { flex-wrap: wrap; gap: 4px 8px; padding: 8px 12px; }
             .unassigned { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .board-header, .board-toolbar, .board-caption { padding-inline: var(--s3); }
+            .board-caption { grid-template-columns: minmax(0, 1fr); }
             .board-header h1 { font-size: 22px; }
         }
         @media (pointer: coarse) {
             .theme-icon { width: 44px; height: 44px; }
-            button, .board-options > summary, .line-heading, input { min-height: 44px; }
+            button, .line-heading, input { min-height: 44px; }
             .aisle-control-btn { min-height: 0; }
         }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
@@ -354,28 +365,25 @@
             </div>
             <div class="board-caption">
                 <p id="seatInteraction" role="status">拖动学生，或先选学生再选座位。</p>
-                <button id="cancelStudentSelection" type="button" hidden>取消选择</button>
-                <button id="returnSelectedStudent" type="button" hidden>退回未排区</button>
+                <div class="selection-actions">
+                    <button id="cancelStudentSelection" class="is-unavailable" type="button" disabled>取消选择</button>
+                    <button id="returnSelectedStudent" class="is-unavailable" type="button" disabled>退回未排区</button>
+                </div>
             </div>
             <div class="board-toolbar">
-            <details class="board-options">
-                <summary>座位表尺寸</summary>
-                <div class="seat-config">
-                    <label for="rowsInput">行数</label>
-                    <input type="number" id="rowsInput" value="8" min="1" max="20">
-                    <label for="colsInput">列数</label>
-                    <input type="number" id="colsInput" value="8" min="1" max="20">
-                    <button onclick="generateTable()">重置座位表</button>
-                </div>
-            </details>
+            <div class="seat-config" role="group" aria-label="座位表尺寸">
+                <label for="rowsInput">行数 <input type="number" id="rowsInput" value="8" min="1" max="20"></label>
+                <label for="colsInput">列数 <input type="number" id="colsInput" value="8" min="1" max="20"></label>
+                <button onclick="generateTable()">重置座位表</button>
+            </div>
             <div class="seat-shift-controls" aria-label="整体挪动座位">
-                <label for="shiftAmountInput">整体挪动</label>
-                <input type="number" id="shiftAmountInput" value="1" min="1" step="1" inputmode="numeric" aria-label="挪动的排数或列数">
-                <span>排 / 列：</span>
-                <button onclick="shiftSeats('forward')" title="靠近页面下方的讲台">往前挪</button>
-                <button onclick="shiftSeats('backward')" title="远离页面下方的讲台">往后挪</button>
-                <button onclick="shiftSeats('left')" title="学生视角向左，即页面向右">往左挪</button>
-                <button onclick="shiftSeats('right')" title="学生视角向右，即页面向左">往右挪</button>
+                <label for="shiftAmountInput">整体挪动
+                    <input type="number" id="shiftAmountInput" value="1" min="1" step="1" inputmode="numeric" aria-label="挪动的排数或列数"> 排 / 列
+                </label>
+                <button onclick="shiftSeats('forward')" title="靠近页面下方的讲台">往前</button>
+                <button onclick="shiftSeats('backward')" title="远离页面下方的讲台">往后</button>
+                <button onclick="shiftSeats('left')" title="学生视角向左，即页面向右">往左</button>
+                <button onclick="shiftSeats('right')" title="学生视角向右，即页面向左">往右</button>
             </div>
             </div>
             <div class="board-grid" id="boardGrid">
@@ -856,23 +864,26 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             selectedStudent = element;
             selectedStudent?.classList.add('student-selected');
             if (selectedStudent?.classList.contains('student')) selectedStudent.setAttribute('aria-pressed', 'true');
-            cancelSelectionButton.hidden = !element;
-            returnSelectionButton.hidden = element?.tagName !== 'TD';
+            cancelSelectionButton.disabled = !element;
+            returnSelectionButton.disabled = element?.tagName !== 'TD';
+            cancelSelectionButton.classList.toggle('is-unavailable', cancelSelectionButton.disabled);
+            returnSelectionButton.classList.toggle('is-unavailable', returnSelectionButton.disabled);
             interactionStatus.textContent = element
                 ? `已选 ${getStudentName(element)}。请选择座位或学生标记。`
                 : '拖动学生，或先选学生再选座位。';
+            interactionStatus.title = interactionStatus.textContent;
         }
 
         cancelSelectionButton.addEventListener('click', () => {
             const previous = selectedStudent;
             selectStudent(null);
-            previous?.focus();
+            previous?.focus({ preventScroll: true });
         });
         returnSelectionButton.addEventListener('click', () => {
             if (selectedStudent?.tagName !== 'TD') return;
             const previous = selectedStudent;
             returnSeatToList(previous);
-            previous.focus();
+            previous.focus({ preventScroll: true });
         });
         document.addEventListener('keydown', event => {
             if (event.key === 'Escape' && selectedStudent &&
