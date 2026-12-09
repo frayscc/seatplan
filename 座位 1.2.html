@@ -556,11 +556,89 @@
             .seat-area {
                 overflow-x: auto;
             }
+            #seatTable {
+                align-self: safe center;
+            }
+        }
+        .tour-entry {
+            text-align: center;
+            margin-bottom: 16px;
+        }
+        .tour-card {
+            position: fixed;
+            z-index: 1000;
+            box-sizing: border-box;
+            width: min(350px, calc(100% - 24px));
+            padding: 14px;
+            border: 1px solid #286786;
+            border-radius: 12px;
+            background: #fff;
+            color: #23333b;
+            box-shadow: 0 6px 24px #142f4240;
+            font-size: 15px;
+        }
+        .tour-card::before {
+            content: '';
+            position: absolute;
+            left: var(--tour-arrow-x);
+            width: 10px;
+            height: 10px;
+            background: #fff;
+            border: solid #286786;
+            border-width: 1px 0 0 1px;
+            transform: translateX(-50%) rotate(45deg);
+            top: -6px;
+        }
+        .tour-card[data-side="above"]::before {
+            top: auto;
+            bottom: -6px;
+            transform: translateX(-50%) rotate(225deg);
+        }
+        .tour-card[data-anchor-hidden]::before {
+            display: none;
+        }
+        .tour-content {
+            overflow: auto;
+            max-height: var(--tour-content-height);
+        }
+        .tour-card h2 {
+            font-size: 18px;
+            margin: 4px 0 8px;
+        }
+        .tour-card p {
+            margin: 0 0 8px;
+            line-height: 1.5;
+        }
+        .tour-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .tour-actions button, .tour-entry button {
+            min-height: 44px;
+        }
+        .tour-actions button {
+            padding: 6px 10px;
+            font-size: 14px;
+        }
+        .tour-actions button:disabled {
+            opacity: .55;
+            cursor: default;
+        }
+        .tour-actions #tourNext {
+            background: #235c78;
+            color: #fff;
+        }
+        .tour-highlight {
+            outline: 3px solid #16749c;
+            outline-offset: 3px;
+            scroll-margin: 12px;
         }
     </style>
 </head>
 <body class="stacked-seat-layout">
     <h1>快速排座位</h1>
+    <div class="tour-entry"><button type="button" id="tourStart">使用指引</button></div>
     <div class="container">
         <div class="panel import-controls">
             <h3>导入名单</h3>
@@ -659,6 +737,19 @@
             <textarea id="outputArea" placeholder="这里将生成可复制到Excel的表格"></textarea>
         </div>
     </div>
+
+    <section id="tourCard" class="tour-card" role="dialog" aria-labelledby="tourTitle" aria-describedby="tourDescription" hidden>
+        <div class="tour-content">
+            <p id="tourProgress"></p>
+            <h2 id="tourTitle" tabindex="-1"></h2>
+            <p id="tourDescription"></p>
+        </div>
+        <div class="tour-actions">
+            <button type="button" id="tourSkip">跳过指引</button>
+            <button type="button" id="tourPrevious">上一步</button>
+            <button type="button" id="tourNext">下一步</button>
+        </div>
+    </section>
 
     <script>
 /* 内置 jsPDF 2.5.1，供完全离线导出 PDF 使用。 */
@@ -2462,6 +2553,133 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         initTable(8, 8, false);
         restoreLocalWorkspace();
         localSaveReady = true;
+        initUsageTour();
+
+        function initUsageTour() {
+            const steps = [
+                ["button[onclick=\"loadStudents('male')\"]", '导入男生名单', '在上方输入框粘贴名单，每行一人，例如“01 张三”，再点这个按钮。'],
+                ["button[onclick=\"loadStudents('female')\"]", '导入女生名单', '在对应输入框粘贴女生名单，再点这个按钮。已导入的学生会出现在未排区。'],
+                ['#leaderBox', '标记小组长', '把学生拖到这里即可设为组长。再拖一次可取消。'],
+                ['#talkativeBox', '标记爱讲话的学生', '把学生拖到这里切换喇叭标记。'],
+                ['#annotationInput', '添加自定义标签', '先在这里输入标签，再把学生拖进标签框。多个标签可用空格或逗号分开。'],
+                ['button[onclick="generateTable()"]', '设置座位表大小', '先填写行数和座位列数，再点这里重置座位表。已入座学生会退回未排区。'],
+                ['#insertLine', '插入一行或一列', '先选行或列及位置，再点这里插入。选“最后一行之后”或“最后一列之后”可追加。'],
+                ['#deleteLine', '删除一行或一列', '选好位置再点删除。若该行或列有人，确认后这些学生会退回未排区。'],
+                ['#seatLayoutSelect', '切换座位显示', '这里可以更改学号、姓名和标签的显示方式。'],
+                ['.aisle-control-btn', '添加或移除过道', '第一排座位边缘的绿色加号可以加过道，过道上的红色减号可以移除。'],
+                ['#seatTable td:not(.aisle)', '手动排座与换座', '把未排学生拖到座位上。拖动已入座的学生可换座，双击有人的座位可将学生退回未排区。'],
+                ['button[onclick="autoSeat()"]', '随机排座', '点击即可随机安排学生。如果设了组长，组长人数须等于座位列数。'],
+                ['#shiftAmountInput', '整体挪动座位', '输入要挪动的排数或列数，再选方向。前方是页面下方的讲台方向，学生的左方是页面右方。'],
+                ['button[onclick="saveStudents()"]', '备份与加载名单', '点击保存名单可下载 JSON，旁边的“加载名单”可在另一台设备上导入。'],
+                ['button[onclick="saveSeats()"]', '备份与加载座位表', '点击保存座位表可下载 JSON，旁边的“加载座位表”可恢复位置和过道。'],
+                ['button[onclick="exportSeatsTeacher()"]', '导出可复制表格', '选择老师或学生视角，结果会显示在下方文本框，可复制到 Excel 或 WPS。'],
+                ['button[onclick="exportPDF()"]', '导出打印版 PDF', '选择老师或学生视角，可下载 A4 横向 PDF。'],
+                ['#localSaveStatus', '查看本地保存状态', '名单和座位会自动保存在当前浏览器。共用电脑后，可点击“清空全部学生”，确认显示已保存后关闭页面。']
+            ];
+            const seenKey = 'seatplan.tour.seen.v1';
+            const card = document.getElementById('tourCard');
+            const content = card.querySelector('.tour-content');
+            const title = document.getElementById('tourTitle');
+            const description = document.getElementById('tourDescription');
+            const progress = document.getElementById('tourProgress');
+            const start = document.getElementById('tourStart');
+            const previous = document.getElementById('tourPrevious');
+            const next = document.getElementById('tourNext');
+            let index = 0;
+            let target = null;
+            let frame = 0;
+
+            function positionCard() {
+                const gap = 12;
+                const width = document.documentElement.clientWidth;
+                const height = window.innerHeight;
+                const rect = target.getBoundingClientRect();
+                const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+                const above = clamp(rect.top, 0, height) - gap * 2;
+                const below = height - clamp(rect.bottom, 0, height) - gap * 2;
+                card.style.removeProperty('--tour-content-height');
+                const useAbove = card.offsetHeight > below && above > below;
+                const space = useAbove ? above : below;
+                const minimumHeight = card.offsetHeight - content.offsetHeight + 48;
+                card.style.setProperty('--tour-content-height', `${Math.max(48, space - minimumHeight + 48)}px`);
+                const center = clamp((rect.left + rect.right) / 2, gap, width - gap);
+                const left = clamp(center - card.offsetWidth / 2, gap, width - card.offsetWidth - gap);
+                const top = useAbove ? rect.top - card.offsetHeight - gap : rect.bottom + gap;
+                card.style.left = `${left}px`;
+                card.style.top = `${clamp(top, gap, height - card.offsetHeight - gap)}px`;
+                card.style.setProperty('--tour-arrow-x', `${clamp(center - left, 12, card.offsetWidth - 12)}px`);
+                card.dataset.side = useAbove ? 'above' : 'below';
+                card.toggleAttribute('data-anchor-hidden',
+                    !target.isConnected || rect.bottom <= 0 || rect.top >= height ||
+                    rect.right <= 0 || rect.left >= width || space < minimumHeight);
+            }
+
+            function schedulePosition() {
+                if (!target || frame) return;
+                frame = requestAnimationFrame(() => {
+                    frame = 0;
+                    if (target) positionCard();
+                });
+            }
+
+            function showStep(step) {
+                const [selector, heading, text] = steps[step];
+                const anchor = document.querySelector(selector);
+                if (!anchor) {
+                    const direction = step < index ? -1 : 1;
+                    const neighbor = step + direction;
+                    if (neighbor >= 0 && neighbor < steps.length) showStep(neighbor);
+                    return;
+                }
+                target?.classList.remove('tour-highlight');
+                target = anchor;
+                index = step;
+                target.classList.add('tour-highlight');
+                progress.textContent = `第 ${step + 1} 步，共 ${steps.length} 步`;
+                title.textContent = heading;
+                description.textContent = text;
+                previous.disabled = step === 0;
+                next.textContent = step === steps.length - 1 ? '完成' : '下一步';
+                card.hidden = false;
+                target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+                positionCard();
+                if (card.hasAttribute('data-anchor-hidden')) {
+                    target.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+                    positionCard();
+                }
+                content.scrollTop = 0;
+                title.focus({ preventScroll: true });
+            }
+
+            function closeTour() {
+                target?.classList.remove('tour-highlight');
+                target = null;
+                card.hidden = true;
+                try { localStorage.setItem(seenKey, '1'); } catch { /* Storage may be disabled. */ }
+                start.focus();
+            }
+
+            start.addEventListener('click', () => showStep(0));
+            document.getElementById('tourSkip').addEventListener('click', closeTour);
+            previous.addEventListener('click', () => showStep(index - 1));
+            next.addEventListener('click', () => {
+                if (index === steps.length - 1) closeTour();
+                else showStep(index + 1);
+            });
+            document.addEventListener('keydown', event => {
+                if (!card.hidden && event.key === 'Escape') {
+                    event.preventDefault();
+                    closeTour();
+                }
+            });
+            window.addEventListener('resize', schedulePosition);
+            window.addEventListener('scroll', schedulePosition, true);
+            try {
+                if (!localStorage.getItem(seenKey) && !localStorage.getItem(storageKey)) showStep(0);
+            } catch {
+                showStep(0);
+            }
+        }
     </script>
 </body>
 </html>
