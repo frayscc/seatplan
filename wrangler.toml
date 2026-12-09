@@ -1,0 +1,10 @@
+name = "seatplan"
+compatibility_date = "2026-12-06"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./dist"
+
+[build]
+command = "node scripts/build-workers.mjs"
